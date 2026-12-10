@@ -1,7 +1,19 @@
 services:
-  fuelcalc:
+  draft-space:
     build: .
     container_name: FuelCalc
     ports:
       - "80:8080"
     restart: unless-stopped
+  db:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: pw123
+      MYSQL_DATABASE: draft-space
+    ports:
+      - "3306:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+     #- ./sql-init:/docker-entrypoint-initdb.d:ro
+volumes:
+  db-data:

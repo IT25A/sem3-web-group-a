@@ -26,6 +26,7 @@ int main(int argc, char **argv) {
         "-std=c++17",
         "-I" CROW,
 		"-I" CROW "/crow",
+		"-lmysqlx"
         "-pthread",
 		);
 
