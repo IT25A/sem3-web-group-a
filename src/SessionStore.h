@@ -1,0 +1,8 @@
+//
+// Created by henri on 11.12.26.
+//
+
+#ifndef FUELCALC_SESSIONSTORE_H
+#define FUELCALC_SESSIONSTORE_H
+
+#endif //FUELCALC_SESSIONSTORE_H

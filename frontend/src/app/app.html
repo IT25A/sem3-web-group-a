@@ -1,0 +1,13 @@
+@if (auth.user()) {
+    <nav>
+        <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home</a>
+        <a routerLink="/about" routerLinkActive="active">About us</a>
+        <a routerLink="/workspace" routerLinkActive="active">Your Workspace</a>
+        <span style="margin-left: auto">{{ auth.user() }}</span>
+        <button (click)="logout()">Log out</button>
+    </nav>
+}
+
+<main>
+    <router-outlet />
+</main>

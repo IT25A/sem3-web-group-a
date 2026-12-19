@@ -1,0 +1,6 @@
+@import 'highlight.js/styles/github.css';
+
+body { font-family: system-ui, sans-serif; margin: 0; }
+nav { display: flex; gap: 1rem; padding: 1rem; }
+nav a.active { font-weight: bold; }
+main { padding: 1rem; }
