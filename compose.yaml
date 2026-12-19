@@ -1,19 +1,46 @@
 services:
   draft-space:
     build: .
-    container_name: FuelCalc
+    container_name: DraftSpace
+    environment:
+      DB_HOST: db
+      DB_USER: root
+      DB_PASSWORD: pw123
+      SMTP_HOST: mail-pit
+      SMTP_PORT: "1025"
+      MAIL_FROM: no-reply@draft-space.local
+      PUBLIC_URL: http://localhost:8080
+      WORKSPACE_DIR: /app/data/workspaces
+      STATIC_DIR: /app/draft-space
     ports:
-      - "80:8080"
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      mail-pit:
+        condition: service_started
     restart: unless-stopped
+    volumes:
+      - workspaces:/app/data/workspaces
   db:
     image: mysql:8.0
     environment:
       MYSQL_ROOT_PASSWORD: pw123
       MYSQL_DATABASE: draft-space
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ppw123"]
+      interval: 5s
+      retries: 5
     ports:
       - "3306:3306"
+      - "33060:33060"
     volumes:
       - db-data:/var/lib/mysql
      #- ./sql-init:/docker-entrypoint-initdb.d:ro
+  mail-pit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"
 volumes:
   db-data:
+  workspaces:
