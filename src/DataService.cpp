@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <ctime>
 
+//uses mysql and the xdev api
 namespace {
 
 std::string jsonEscape(const std::string& s) {
@@ -25,6 +26,7 @@ std::string jsonEscape(const std::string& s) {
     return out;
 }
 
+//environment variable helper
 std::string env(const char* name, const char* fallback) {
     const char* value = std::getenv(name);
     return value ? value : fallback;

@@ -27,6 +27,7 @@ static const fs::path DIST = fs::weakly_canonical(
     std::getenv("STATIC_DIR") ? std::getenv("STATIC_DIR") : "dist"
     );
 
+//responds with a static file which is either a page specific js chunk or index.html if the path is not recognized
 static void serveStatic(const std::string& relative, crow::response& res)
 {
     std::error_code ec;
@@ -37,6 +38,7 @@ static void serveStatic(const std::string& relative, crow::response& res)
     const auto ext = file.extension();
     const bool longCache = isAsset && (ext == ".js" || ext == ".css");
 
+    //js files may have infinite expiration dates, since they change on rebuilding the angular project
     res.set_static_file_info_unsafe((isAsset ? file : DIST / "index.html").string());
     res.set_header("Cache-Control", longCache ? "public, max-age=31536000, immutable" : "no-cache");
     res.end();
@@ -232,6 +234,7 @@ class Cooldown {
         std::mutex mtx;
 };
 
+//only used during testing before adding the register option
 static int addUser(DataService& ds, const std::string& user, const std::string& pw)
 {
     auto hash = hashPassword(pw);
@@ -273,6 +276,7 @@ int main(int argc, char* argv[])
 
     workspace::registerRoutes(app, sessions);
 
+    //login in an existing user from password and username also checking if they verified their email
     CROW_ROUTE(app, "/api/login").methods(crow::HTTPMethod::Post)
     ([&](const crow::request& req) {
         auto body = crow::json::load(req.body);
@@ -286,7 +290,6 @@ int main(int argc, char* argv[])
         if (!rec || crypto_pwhash_str_verify(rec->passwordHash.c_str(), pw.c_str(), pw.size()) != 0) {
             return crow::response(401);
         }
-        // Erst nach geprüftem Passwort verraten, dass das Konto nicht verifiziert ist
         if (!rec->verified) {
             return crow::response(403);
         }
@@ -296,6 +299,7 @@ int main(int argc, char* argv[])
         return res;
     });
 
+    //removes the session cookie for the user logging out
     CROW_ROUTE(app, "/api/logout").methods(crow::HTTPMethod::Post)
     ([&](const crow::request& req) {
         sessions.remove(getCookie(req, "session"));
@@ -304,6 +308,7 @@ int main(int argc, char* argv[])
         return res;
     });
 
+    //uses the session cookie stored by the users browser to retrieve profile data (only username)
     CROW_ROUTE(app, "/api/me")
     ([&](const crow::request& req) {
         auto user = sessions.get(getCookie(req, "session"));
@@ -317,6 +322,7 @@ int main(int argc, char* argv[])
         return res;
     });
 
+    //tries to register an account with a mail, username and pw, if credentials arent taken sends a verification email
     CROW_ROUTE(app, "/api/register").methods(crow::HTTPMethod::Post)
     ([&](const crow::request& req) {
         auto body = crow::json::load(req.body);
@@ -343,6 +349,7 @@ int main(int argc, char* argv[])
         return crow::response(204);
     });
 
+    //checks the received token against that produced for the account that is to verify
     CROW_ROUTE(app, "/api/verify-email").methods(crow::HTTPMethod::Post)
     ([&](const crow::request& req) {
         auto body = crow::json::load(req.body);
@@ -356,6 +363,7 @@ int main(int argc, char* argv[])
         return crow::response(204);
     });
 
+    //does what it says
     CROW_ROUTE(app, "/api/resend-verification").methods(crow::HTTPMethod::Post)
     ([&](const crow::request& req) {
         auto body = crow::json::load(req.body);
@@ -373,6 +381,7 @@ int main(int argc, char* argv[])
         return crow::response(204);
     });
 
+    //this turned out to be less useful, only used for the debug flag that's only used to skip verification
     CROW_ROUTE(app, "/api/config")
     ([debug]() {
         crow::json::wvalue out;
@@ -382,12 +391,8 @@ int main(int argc, char* argv[])
         return res;
     });
 
-    CROW_ROUTE(app, "/api/files").methods(crow::HTTPMethod::Post)
-    ([]() {
-        return crow::response(200);
-    });
-
     if (debug) {
+        //verifies an account without sending an email
         CROW_ROUTE(app, "/api/debug/verify-email").methods(crow::HTTPMethod::Post)
         ([&](const crow::request& req) {
             auto body = crow::json::load(req.body);
@@ -408,7 +413,7 @@ int main(int argc, char* argv[])
         serveStatic("", res);
     });
 
-    // <path> passt auf alles andere, auch auf Pfade mit Schrägstrichen (z. B. /assets/logo.png)
+    // <path> fits everything else (basically a "catch all" but the build in catch all has some weird caveats)
     CROW_ROUTE(app, "/<path>")
     ([](const crow::request&, crow::response& res, const std::string& path) {
         if (path.rfind("api/", 0) == 0) { // unbekannte API-Pfade bleiben 404

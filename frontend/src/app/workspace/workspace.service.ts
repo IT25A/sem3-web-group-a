@@ -16,17 +16,47 @@ export interface Entry {
     size: number;
 }
 
+export interface ListOptions {
+    page?: number;
+    pageSize?: number;
+    q?: string;
+    type?: 'dir' | 'file';
+    minSize?: number;
+    maxSize?: number;
+    sort?: 'name' | 'size';
+    order?: 'asc' | 'desc';
+}
+
+export interface ListPage {
+    path: string;
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+    entries: Entry[];
+}
+
 export type ProgressFn = (done: number, total: number) => void;
 
 @Injectable({ providedIn: 'root' })
 export class WorkspaceService {
     private http = inject(HttpClient);
 
-    async list(path: string): Promise<Entry[]> {
-        const res = await firstValueFrom(
-            this.http.get<{ entries?: Entry[] }>('/api/fs/list', { params: { path } }),
-        );
-        return res.entries ?? [];
+    async list(path: string, options: ListOptions = {}): Promise<ListPage> {
+        const params: Record<string, string | number> = { path };
+        for (const [key, value] of Object.entries(options)) {
+            if (value !== undefined && value !== '') params[key] = value;
+        }
+
+        const res = await firstValueFrom(this.http.get<Partial<ListPage>>('/api/fs/list', { params }));
+        return {
+            path: res.path ?? path,
+            page: res.page ?? 1,
+            pageSize: res.pageSize ?? options.pageSize ?? 50,
+            total: res.total ?? 0,
+            totalPages: res.totalPages ?? 1,
+            entries: res.entries ?? [],
+        };
     }
 
     async mkdir(path: string): Promise<void> {
