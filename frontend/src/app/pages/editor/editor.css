@@ -1,0 +1,20 @@
+.editor-page .bar { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 0.75rem; }
+.editor-page .status { color: #666; font-size: 0.85em; margin-right: auto; }
+.editor-page .error { color: #c00; }
+.editor-page .panes { display: grid; grid-template-columns: 1fr; gap: 1rem; }
+.editor-page .panes.with-preview { grid-template-columns: 1fr 1fr; }
+.editor-page .panes.hidden { display: none; }
+.editor-page .editor, .editor-page .preview {
+    height: 70vh;
+    border: 1px solid rgba(128, 128, 128, 0.5);
+    border-radius: 4px;
+    overflow: auto;
+}
+.editor-page .editor .cm-editor { height: 100%; }
+.editor-page .preview { padding: 0 1rem; }
+.editor-page .preview pre { padding: 0.75rem; overflow: auto; border-radius: 4px; }
+.editor-page .preview table { border-collapse: collapse; }
+.editor-page .preview th, .editor-page .preview td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 0.25rem 0.6rem; }
+@media (max-width: 800px) {
+    .editor-page .panes.with-preview { grid-template-columns: 1fr; }
+}

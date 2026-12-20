@@ -23,12 +23,8 @@ int main(int argc, char **argv) {
     Nob_Cmd cmd = {0};
     nob_cmd_append(&cmd,
         "g++",
-        "-std=c++17",
-        "-I" CROW,
-		"-I" CROW "/crow",
-		"-lmysqlx"
-        "-pthread",
-		);
+        "-std=c++17"
+	);
 
     nob_cc_flags(&cmd);
 
@@ -53,6 +49,16 @@ int main(int argc, char **argv) {
 #endif
 
     nob_cc_output(&cmd, BUILD_FOLDER "server" EXE);
+
+    nob_cmd_append(&cmd,
+        "-I" CROW,
+        "-I" CROW "/crow",
+        "-I/usr/include/mysql-cppconn",
+        "-pthread",
+        "-lmysqlcppconnx",
+        "-lsodium",
+        "-lcurl"
+    );
 
     if (!nob_cmd_run_sync(cmd)) return 1;
 }
