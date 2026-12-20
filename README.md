@@ -1,5 +1,5 @@
 # Preparing the server
-Clone the repository using the **`--recurse-submodules flag`**. \
+Clone the repository using the **`--recurse-submodules`** flag. \
 With node installed on your system run 
 ```
    npm ci
