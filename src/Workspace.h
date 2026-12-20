@@ -23,6 +23,7 @@ namespace fs = std::filesystem;
 constexpr std::uint64_t MAX_FILE_SIZE = 512ull * 1024 * 1024;
 constexpr std::uint64_t MAX_DOWNLOAD_CHUNK = 4ull * 1024 * 1024;
 constexpr std::size_t MAX_DEPTH = 16;
+constexpr std::uint64_t MAX_PAGE_SIZE = 200;
 
 inline std::mutex& fsMutex()
 {
@@ -52,6 +53,7 @@ inline std::string readCookie(const crow::request& req, const std::string& name)
     return "";
 }
 
+//check that file names only contain ascii symbols and no slashes
 inline bool validName(const std::string& n)
 {
     if (n.empty() || n.size() > 255 || n[0] == '.') return false;
@@ -137,6 +139,19 @@ inline std::string percentEncode(const std::string& s)
     return out;
 }
 
+inline std::string lower(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return std::tolower(c); });
+    return s;
+}
+
+//retrieving query params
+inline std::string param(const crow::request& req, const char* key, const char* fallback = "")
+{
+    const char* value = req.url_params.get(key);
+    return value ? value : fallback;
+}
+
 inline crow::response json(int code, const crow::json::wvalue& body)
 {
     crow::response res(code, body.dump());
@@ -146,21 +161,66 @@ inline crow::response json(int code, const crow::json::wvalue& body)
 
 inline void registerRoutes(crow::SimpleApp& app, SessionStore& sessions)
 {
+    //request (alle außer path optional):
+    //  path Ordner ("" = Wurzel)
+    //  page Seite, ab 1 (Standard 1)
+    //  pageSize Einträge pro Seite, 1 bis 200 (Standard 50)
+    //  q Name enthält diesen Text (ohne Groß-/Kleinschreibung)
+    //  type "dir" oder "file"
+    //  minSize, maxSize   Größe in Bytes (gilt nur für Dateien, Ordner bleiben sichtbar)
+    //  sort "name" oder "size" (Standard name); Ordner stehen immer zuerst
+    //  order "asc" oder "desc" (Standard asc)
+    //response: {path, page, pageSize, total, totalPages, entries: [{name, type, size}]}
     CROW_ROUTE(app, "/api/fs/list")
     ([&sessions](const crow::request& req) {
         auto user = sessions.get(readCookie(req, "session"));
         if (!user) return crow::response(401);
 
-        const char* p = req.url_params.get("path");
-        auto parts = parsePath(p ? p : "");
+        auto parts = parsePath(param(req, "path"));
         if (!parts) return crow::response(400);
+
+        std::uint64_t page = 1;
+        std::uint64_t pageSize = 50;
+        if (const char* s = req.url_params.get("page")) {
+            auto v = parseU64(s);
+            if (!v || *v == 0) return crow::response(400);
+            page = *v;
+        }
+        if (const char* s = req.url_params.get("pageSize")) {
+            auto v = parseU64(s);
+            if (!v || *v == 0 || *v > MAX_PAGE_SIZE) return crow::response(400);
+            pageSize = *v;
+        }
+
+        std::optional<std::uint64_t> minSize, maxSize;
+        if (const char* s = req.url_params.get("minSize")) {
+            minSize = parseU64(s);
+            if (!minSize) return crow::response(400);
+        }
+        if (const char* s = req.url_params.get("maxSize")) {
+            maxSize = parseU64(s);
+            if (!maxSize) return crow::response(400);
+        }
+
+        const std::string needle = lower(param(req, "q"));
+        const std::string type = param(req, "type");
+        const std::string sort = param(req, "sort", "name");
+        const std::string order = param(req, "order", "asc");
+        if (needle.size() > 100 ||
+            (!type.empty() && type != "dir" && type != "file") ||
+            (sort != "name" && sort != "size") ||
+            (order != "asc" && order != "desc")) {
+            return crow::response(400);
+        }
 
         const fs::path dir = resolve(*user, *parts);
         std::error_code ec;
         if (!fs::is_directory(dir, ec)) return crow::response(404);
 
+        //collecting based on filters
         struct Item {
             std::string name;
+            std::string lname;
             bool isDir;
             std::uint64_t size;
         };
@@ -178,16 +238,39 @@ inline void registerRoutes(crow::SimpleApp& app, SessionStore& sessions)
                 size = entry.file_size(e2);
                 if (e2) size = 0;
             }
-            items.push_back({name, isDir, size});
+
+            const std::string lname = lower(name);
+            if (!needle.empty() && lname.find(needle) == std::string::npos) continue;
+            if (type == "dir" && !isDir) continue;
+            if (type == "file" && isDir) continue;
+            if (!isDir && minSize && size < *minSize) continue;
+            if (!isDir && maxSize && size > *maxSize) continue;
+
+            items.push_back({name, lname, isDir, size});
         }
-        std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
-            return a.isDir != b.isDir ? a.isDir : a.name < b.name;
+
+        //sorting
+        const bool desc = order == "desc";
+        std::sort(items.begin(), items.end(), [&](const Item& a, const Item& b) {
+            if (a.isDir != b.isDir) return a.isDir;
+            if (sort == "size" && a.size != b.size) return desc ? a.size > b.size : a.size < b.size;
+            if (a.lname != b.lname) return desc ? a.lname > b.lname : a.lname < b.lname;
+            return a.name < b.name;
         });
+
+        const std::uint64_t total = items.size();
+        const std::uint64_t totalPages = std::max<std::uint64_t>(1, (total + pageSize - 1) / pageSize);
+        const std::uint64_t first = page > totalPages ? total : (page - 1) * pageSize;
+        const std::uint64_t last = std::min(total, first + pageSize);
 
         crow::json::wvalue out;
         out["path"] = joinParts(*parts);
-        for (std::size_t i = 0; i < items.size(); ++i) {
-            const auto idx = static_cast<unsigned>(i);
+        out["page"] = page;
+        out["pageSize"] = pageSize;
+        out["total"] = total;
+        out["totalPages"] = totalPages;
+        for (std::uint64_t i = first; i < last; ++i) {
+            const auto idx = static_cast<unsigned>(i - first);
             out["entries"][idx]["name"] = items[i].name;
             out["entries"][idx]["type"] = items[i].isDir ? "dir" : "file";
             out["entries"][idx]["size"] = items[i].size;
@@ -216,6 +299,7 @@ inline void registerRoutes(crow::SimpleApp& app, SessionStore& sessions)
         return crow::response(204);
     });
 
+    //removes file and all contents associated
     CROW_ROUTE(app, "/api/fs/entry").methods(crow::HTTPMethod::Delete)
     ([&sessions](const crow::request& req) {
         auto user = sessions.get(readCookie(req, "session"));
@@ -234,8 +318,9 @@ inline void registerRoutes(crow::SimpleApp& app, SessionStore& sessions)
         return crow::response(204);
     });
 
-    // Antwort: {"received": n, "done": bool}.
-    // Bei falschem Offset {"received": n}.
+    // body contains a single chunk (raw bytes). need to be in order
+    // server writes to .uploads/<hash>.part and renames the file after receiving all chunks.
+    // response: {"received": n, "done": bool}. for wrong offset: 409 mit {"received": n}.
     CROW_ROUTE(app, "/api/fs/upload").methods(crow::HTTPMethod::Put)
     ([&sessions](const crow::request& req) {
         auto user = sessions.get(readCookie(req, "session"));
@@ -294,6 +379,7 @@ inline void registerRoutes(crow::SimpleApp& app, SessionStore& sessions)
         return json(200, out);
     });
 
+    // with range: bytes=a-b" responds with a chunk (206), else sends the whole thing at once.
     CROW_ROUTE(app, "/api/fs/download")
     ([&sessions](const crow::request& req, crow::response& res) {
         auto fail = [&res](int code) {
@@ -326,7 +412,7 @@ inline void registerRoutes(crow::SimpleApp& app, SessionStore& sessions)
             return;
         }
 
-        // "bytes=start-end" und "bytes=start-"
+        // start-end or start-
         auto invalidRange = [&]() {
             res.set_header("Content-Range", "bytes */" + std::to_string(size));
             fail(416);
