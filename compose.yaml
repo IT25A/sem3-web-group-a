@@ -9,7 +9,7 @@ services:
       SMTP_HOST: mail-pit
       SMTP_PORT: "1025"
       MAIL_FROM: no-reply@draft-space.local
-      PUBLIC_URL: http://localhost:4200
+      PUBLIC_URL: http://localhost:8080
       WORKSPACE_DIR: /app/data/workspaces
       STATIC_DIR: /app/draft-space
     ports:
