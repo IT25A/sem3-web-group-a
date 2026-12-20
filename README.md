@@ -1,7 +1,8 @@
 # Preparing the server
 Clone the repository. \
 With node installed on your system run 
-```bash
+```
+   npm ci
    npm run build
 ``` 
 from inside  **`/frontend`** . 
